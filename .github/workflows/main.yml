@@ -25,27 +25,40 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Setup Android SDK 35
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 12.0
+          packages: 'platforms;android-35 build-tools;35.0.0 platform-tools'
+
       - name: Create Fresh Flutter Project
         run: |
           rm -rf app
           flutter create --org com.waleedmmh789.pdfsnappro --project-name pdfsnappro --platforms android,ios app
 
-      - name: Fix Kotlin Version and SDK Configuration
+      - name: Fix Gradle, Kotlin, and SDK
         working-directory: app
         run: |
-          # 1. تحديث إصدار Kotlin في ملف settings.gradle (الأساسي في المشاريع الحديثة)
+          # 1. تحديث Gradle إلى 8.3 لدعم Kotlin الحديث
+          sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.3-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
+
+          # 2. تحديث إصدار Kotlin في settings.gradle (الملف الأساسي في Flutter 3.24)
           sed -i 's/id "org.jetbrains.kotlin.android" version ".*"/id "org.jetbrains.kotlin.android" version "1.9.22"/g' android/settings.gradle
           
-          # 2. تحديث إصدار Kotlin في ملف build.gradle (للتوافق مع المشاريع الأقدم)
+          # 3. تحديث إصدار Kotlin في build.gradle (احتياطي)
           sed -i 's/ext.kotlin_version = .*/ext.kotlin_version = "1.9.22"/g' android/build.gradle || true
-          
-          # 3. إبقاء compileSdk و targetSdk على 34 لتجنب مشكلة aapt2 مع android-35.jar
-          sed -i "s/compileSdk = 35/compileSdk = 34/g" android/app/build.gradle.kts || true
-          sed -i "s/compileSdk 35/compileSdk 34/g" android/app/build.gradle || true
-          sed -i "s/targetSdk = 35/targetSdk = 34/g" android/app/build.gradle.kts || true
-          sed -i "s/targetSdk 35/targetSdk 34/g" android/app/build.gradle || true
 
-      - name: Write pubspec.yaml - FIXED
+          # 4. ضبط compileSdk و targetSdk إلى 35 وإضافة buildToolsVersion
+          sed -i 's/compileSdk = .*/compileSdk = 35/g' android/app/build.gradle.kts || true
+          sed -i 's/compileSdk .*/compileSdk 35/g' android/app/build.gradle || true
+          sed -i 's/targetSdk = .*/targetSdk = 35/g' android/app/build.gradle.kts || true
+          sed -i 's/targetSdk .*/targetSdk 35/g' android/app/build.gradle || true
+          
+          # إضافة buildToolsVersion إذا لم تكن موجودة
+          sed -i '/compileSdk/a\    buildToolsVersion = "35.0.0"' android/app/build.gradle.kts || true
+          sed -i '/compileSdk/a\    buildToolsVersion "35.0.0"' android/app/build.gradle || true
+
+      - name: Write pubspec.yaml
         working-directory: app
         run: |
           cat > pubspec.yaml << 'EOF'
@@ -95,7 +108,7 @@ jobs:
             echo "No icon.png, keep default"
           fi
 
-      - name: Write main.dart - SIMPLIFIED NO BRACKET ERROR
+      - name: Write main.dart
         working-directory: app
         run: |
           cat > lib/main.dart << 'DART_EOF'
@@ -258,16 +271,13 @@ jobs:
           }
           DART_EOF
 
-      - name: Clean Gradle Cache
+      - name: Clean and Get Dependencies
         working-directory: app
         run: |
           flutter clean
           rm -rf .gradle
           rm -rf android/.gradle
-
-      - name: Get dependencies
-        working-directory: app
-        run: flutter pub get
+          flutter pub get
 
       - name: Build APK
         working-directory: app
