@@ -30,9 +30,23 @@ jobs:
           rm -rf app
           flutter create --org com.waleedmmh789.pdfsnappro --project-name pdfsnappro --platforms android,ios app
 
-      - name: Write pubspec.yaml - FIXED
+      - name: Fix Kotlin Version and SDK
+        working-directory: app
         run: |
-          cat > app/pubspec.yaml << 'EOF'
+          # 1. Fix Kotlin Version to 1.9.22 to match modern libraries
+          sed -i 's/id "org.jetbrains.kotlin.android" version ".*"/id "org.jetbrains.kotlin.android" version "1.9.22"/g' android/settings.gradle
+          sed -i 's/ext.kotlin_version = .*/ext.kotlin_version = "1.9.22"/g' android/build.gradle || true
+          
+          # 2. Fix compileSdk and targetSdk to 35
+          sed -i "s/compileSdk = 34/compileSdk = 35/g" android/app/build.gradle.kts || true
+          sed -i "s/compileSdk 34/compileSdk 35/g" android/app/build.gradle || true
+          sed -i "s/targetSdk = 34/targetSdk = 35/g" android/app/build.gradle.kts || true
+          sed -i "s/targetSdk 34/targetSdk 35/g" android/app/build.gradle || true
+
+      - name: Write pubspec.yaml - FIXED
+        working-directory: app
+        run: |
+          cat > pubspec.yaml << 'EOF'
           name: pdfsnappro
           description: صور لـ PDF - Images to PDF - Pro without ads
           publish_to: 'none'
@@ -52,17 +66,12 @@ jobs:
             uses-material-design: true
           EOF
 
-      - name: Auto Increment Version + Fix SDK 35
+      - name: Auto Increment Version
         working-directory: app
         run: |
           RUN_NUMBER=${{ github.run_number }}
           sed -i "s/^version: .*/version: 1.0.$RUN_NUMBER+$RUN_NUMBER/" pubspec.yaml
           cat pubspec.yaml
-          # إصلاح compileSdk 34 -> 35
-          sed -i "s/compileSdk = 34/compileSdk = 35/g" android/app/build.gradle.kts || true
-          sed -i "s/compileSdk 34/compileSdk 35/g" android/app/build.gradle || true
-          sed -i "s/targetSdk = 34/targetSdk = 35/g" android/app/build.gradle.kts || true
-          grep -r "compileSdk" android/app/ || true
 
       - name: Install App Icon from icon.png
         run: |
@@ -85,8 +94,9 @@ jobs:
           fi
 
       - name: Write main.dart - SIMPLIFIED NO BRACKET ERROR
+        working-directory: app
         run: |
-          cat > app/lib/main.dart << 'DART_EOF'
+          cat > lib/main.dart << 'DART_EOF'
           import 'dart:io';
           import 'package:flutter/material.dart';
           import 'package:flutter_localizations/flutter_localizations.dart';
