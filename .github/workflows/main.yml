@@ -30,18 +30,20 @@ jobs:
           rm -rf app
           flutter create --org com.waleedmmh789.pdfsnappro --project-name pdfsnappro --platforms android,ios app
 
-      - name: Fix Kotlin Version and SDK
+      - name: Fix Kotlin Version and SDK Configuration
         working-directory: app
         run: |
-          # 1. Fix Kotlin Version to 1.9.22 to match modern libraries
+          # 1. تحديث إصدار Kotlin في ملف settings.gradle (الأساسي في المشاريع الحديثة)
           sed -i 's/id "org.jetbrains.kotlin.android" version ".*"/id "org.jetbrains.kotlin.android" version "1.9.22"/g' android/settings.gradle
+          
+          # 2. تحديث إصدار Kotlin في ملف build.gradle (للتوافق مع المشاريع الأقدم)
           sed -i 's/ext.kotlin_version = .*/ext.kotlin_version = "1.9.22"/g' android/build.gradle || true
           
-          # 2. Fix compileSdk and targetSdk to 35
-          sed -i "s/compileSdk = 34/compileSdk = 35/g" android/app/build.gradle.kts || true
-          sed -i "s/compileSdk 34/compileSdk 35/g" android/app/build.gradle || true
-          sed -i "s/targetSdk = 34/targetSdk = 35/g" android/app/build.gradle.kts || true
-          sed -i "s/targetSdk 34/targetSdk 35/g" android/app/build.gradle || true
+          # 3. إبقاء compileSdk و targetSdk على 34 لتجنب مشكلة aapt2 مع android-35.jar
+          sed -i "s/compileSdk = 35/compileSdk = 34/g" android/app/build.gradle.kts || true
+          sed -i "s/compileSdk 35/compileSdk 34/g" android/app/build.gradle || true
+          sed -i "s/targetSdk = 35/targetSdk = 34/g" android/app/build.gradle.kts || true
+          sed -i "s/targetSdk 35/targetSdk 34/g" android/app/build.gradle || true
 
       - name: Write pubspec.yaml - FIXED
         working-directory: app
@@ -255,6 +257,13 @@ jobs:
             }
           }
           DART_EOF
+
+      - name: Clean Gradle Cache
+        working-directory: app
+        run: |
+          flutter clean
+          rm -rf .gradle
+          rm -rf android/.gradle
 
       - name: Get dependencies
         working-directory: app
