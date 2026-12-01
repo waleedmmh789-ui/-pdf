@@ -1,0 +1,78 @@
+name: Build APK and AAB - Images to PDF
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Unzip and Build
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. سحب الكود من جيتهب
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # 2. فك ضغط ملف الزب
+      - name: Unzip project
+        run: |
+          ls -la
+          # لو الملف في الروت
+          if [ -f "images_to_pdf_app.zip" ]; then
+            unzip -o images_to_pdf_app.zip -d app
+          # لو الملف في فولدر
+          elif [ -f "app/images_to_pdf_app.zip" ]; then
+            unzip -o app/images_to_pdf_app.zip -d app
+          else
+            echo "No zip found, using repo as project"
+            mkdir -p app
+            cp -r . app/ || true
+          fi
+          ls -la app/
+
+      # 3. تثبيت جافا 17 - مطلوب لفلاتر
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      # 4. تثبيت فلاتر
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: 'stable'
+          cache: true
+
+      # 5. تجهيز المشروع
+      - name: Get dependencies
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze || true
+
+      # 6. بناء APK للتجربة على الموبايل
+      - name: Build APK Release
+        working-directory: app
+        run: flutter build apk --release --split-per-abi
+
+      # 7. بناء AAB للرفع على جوجل بلاي
+      - name: Build AAB Release
+        working-directory: app
+        run: flutter build appbundle --release
+
+      # 8. رفع الملفات عشان تنزلهم
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-apk-release
+          path: app/build/app/outputs/flutter-apk/*.apk
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-aab-release
+          path: app/build/app/outputs/bundle/release/*.aab
