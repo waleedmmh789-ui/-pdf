@@ -21,47 +21,18 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.0'
+          flutter-version: '3.32.0'
           channel: 'stable'
           cache: true
-
-      - name: Setup Android SDK 35
-        uses: android-actions/setup-android@v3
-        with:
-          cmdline-tools-version: 12.0
-          packages: 'platforms;android-35 build-tools;35.0.0 platform-tools'
 
       - name: Create Fresh Flutter Project
         run: |
           rm -rf app
           flutter create --org com.waleedmmh789.pdfsnappro --project-name pdfsnappro --platforms android,ios app
 
-      - name: Fix Gradle, Kotlin, and SDK
-        working-directory: app
-        run: |
-          # 1. تحديث Gradle إلى 8.3 لدعم Kotlin الحديث
-          sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.3-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
-
-          # 2. تحديث إصدار Kotlin في settings.gradle (الملف الأساسي في Flutter 3.24)
-          sed -i 's/id "org.jetbrains.kotlin.android" version ".*"/id "org.jetbrains.kotlin.android" version "1.9.22"/g' android/settings.gradle
-          
-          # 3. تحديث إصدار Kotlin في build.gradle (احتياطي)
-          sed -i 's/ext.kotlin_version = .*/ext.kotlin_version = "1.9.22"/g' android/build.gradle || true
-
-          # 4. ضبط compileSdk و targetSdk إلى 35 وإضافة buildToolsVersion
-          sed -i 's/compileSdk = .*/compileSdk = 35/g' android/app/build.gradle.kts || true
-          sed -i 's/compileSdk .*/compileSdk 35/g' android/app/build.gradle || true
-          sed -i 's/targetSdk = .*/targetSdk = 35/g' android/app/build.gradle.kts || true
-          sed -i 's/targetSdk .*/targetSdk 35/g' android/app/build.gradle || true
-          
-          # إضافة buildToolsVersion إذا لم تكن موجودة
-          sed -i '/compileSdk/a\    buildToolsVersion = "35.0.0"' android/app/build.gradle.kts || true
-          sed -i '/compileSdk/a\    buildToolsVersion "35.0.0"' android/app/build.gradle || true
-
       - name: Write pubspec.yaml
-        working-directory: app
         run: |
-          cat > pubspec.yaml << 'EOF'
+          cat > app/pubspec.yaml << 'EOF'
           name: pdfsnappro
           description: صور لـ PDF - Images to PDF - Pro without ads
           publish_to: 'none'
@@ -81,12 +52,22 @@ jobs:
             uses-material-design: true
           EOF
 
-      - name: Auto Increment Version
+      - name: Fix Version + SDK 35 + Kotlin 2.0
         working-directory: app
         run: |
           RUN_NUMBER=${{ github.run_number }}
           sed -i "s/^version: .*/version: 1.0.$RUN_NUMBER+$RUN_NUMBER/" pubspec.yaml
           cat pubspec.yaml
+          # إصلاح SDK 35 بدون تنزيل من لينك بايظ
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" || true
+          # إصلاح Kotlin
+          cat android/settings.gradle.kts
+          sed -i 's/kotlin.*version.*".*"/kotlin version "2.0.0"/g' android/settings.gradle.kts || true
+          sed -i 's/id("org.jetbrains.kotlin.android") version ".*"/id("org.jetbrains.kotlin.android") version "2.0.0"/g' android/settings.gradle.kts || true
+          grep -r "kotlin" android/settings.gradle.kts || true
+          grep -r "compileSdk" android/app/ || true
 
       - name: Install App Icon from icon.png
         run: |
@@ -108,10 +89,9 @@ jobs:
             echo "No icon.png, keep default"
           fi
 
-      - name: Write main.dart
-        working-directory: app
+      - name: Write main.dart - SIMPLIFIED
         run: |
-          cat > lib/main.dart << 'DART_EOF'
+          cat > app/lib/main.dart << 'DART_EOF'
           import 'dart:io';
           import 'package:flutter/material.dart';
           import 'package:flutter_localizations/flutter_localizations.dart';
@@ -194,16 +174,15 @@ jobs:
                 await file.writeAsBytes(await pdf.save());
                 setState(() { if (!isPro) { freeUsed++; } });
                 if (!mounted) { return; }
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم الحفظ بنجاح'), action: SnackBarAction(label: 'مشاركة', onPressed: () { Share.shareXFiles([XFile(file.path)]); })));
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: const Text('تم الحفظ بنجاح'), action: SnackBarAction(label: 'مشاركة', onPressed: () { Share.shareXFiles([XFile(file.path)]); })));
               } catch (e) {
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطأ: $e')));
               }
             }
             @override
             Widget build(BuildContext context) {
-              String topText = 'مجاني: 5 صور متبقية';
+              String topText = 'مجاني: ${5 - freeUsed} صور متبقية اليوم';
               if (isPro) { topText = 'نسخة برو - مفتوح دائما'; }
-              if (!isPro) { topText = 'مجاني: ${5 - freeUsed} صور متبقية اليوم'; }
               return Scaffold(
                 appBar: AppBar(title: const Text('صور لـ PDF'), centerTitle: true),
                 body: ListView(
@@ -271,13 +250,9 @@ jobs:
           }
           DART_EOF
 
-      - name: Clean and Get Dependencies
+      - name: Get dependencies
         working-directory: app
-        run: |
-          flutter clean
-          rm -rf .gradle
-          rm -rf android/.gradle
-          flutter pub get
+        run: flutter pub get
 
       - name: Build APK
         working-directory: app
