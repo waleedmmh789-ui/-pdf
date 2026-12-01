@@ -11,35 +11,26 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. سحب الكود من جيتهب
       - name: Checkout code
         uses: actions/checkout@v4
 
-      # 2. فك ضغط ملف الزب
       - name: Unzip project
         run: |
           ls -la
-          # لو الملف في الروت
+          rm -rf app
+          mkdir -p app
           if [ -f "images_to_pdf_app.zip" ]; then
             unzip -o images_to_pdf_app.zip -d app
-          # لو الملف في فولدر
-          elif [ -f "app/images_to_pdf_app.zip" ]; then
-            unzip -o app/images_to_pdf_app.zip -d app
-          else
-            echo "No zip found, using repo as project"
-            mkdir -p app
-            cp -r . app/ || true
           fi
+          echo "--- after unzip ---"
           ls -la app/
 
-      # 3. تثبيت جافا 17 - مطلوب لفلاتر
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '17'
 
-      # 4. تثبيت فلاتر
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -47,24 +38,57 @@ jobs:
           channel: 'stable'
           cache: true
 
-      # 5. تجهيز المشروع
+      # ده الإصلاح المهم - بنكمل المشروع الناقص
+      - name: Fix Flutter Project Structure
+        working-directory: app
+        run: |
+          echo "--- before fix ---"
+          ls -la
+          # لو مفيش فولدر android يبقى المشروع ناقص، هننشئه
+          if [ ! -d "android" ]; then
+            echo "Project incomplete, creating full Flutter structure..."
+            # احفظ ملفاتك الأول
+            mkdir -p /tmp/saved
+            cp -f pubspec.yaml /tmp/saved/ 2>/dev/null || true
+            cp -f main.dart /tmp/saved/ 2>/dev/null || true
+            cp -f README.md /tmp/saved/ 2>/dev/null || true
+            
+            # انشئ مشروع فلاتر جديد في فولدر مؤقت
+            cd /tmp
+            flutter create --org com.waleed.imagestopdf --project-name images_to_pdf --platforms android,ios temp_project
+            
+            # انقل كل ملفات المشروع الكامل لمكان الشغل
+            cp -r /tmp/temp_project/* /tmp/temp_project/.metadata /tmp/temp_project/.gitignore $GITHUB_WORKSPACE/app/ 2>/dev/null || cp -r /tmp/temp_project/* $GITHUB_WORKSPACE/app/
+            ls -la $GITHUB_WORKSPACE/app/
+            
+            # رجع ملفاتك الأصلية
+            cp -f /tmp/saved/main.dart $GITHUB_WORKSPACE/app/lib/main.dart
+            cp -f /tmp/saved/pubspec.yaml $GITHUB_WORKSPACE/app/pubspec.yaml
+          else
+            echo "Project looks complete"
+            # تأكد إن main.dart في مكانه الصح lib/main.dart
+            if [ -f "main.dart" ] && [ ! -f "lib/main.dart" ]; then
+              mkdir -p lib
+              cp -f main.dart lib/main.dart
+            fi
+          fi
+          echo "--- after fix ---"
+          ls -la
+          cat pubspec.yaml
+
       - name: Get dependencies
         working-directory: app
         run: |
           flutter pub get
-          flutter analyze || true
 
-      # 6. بناء APK للتجربة على الموبايل
       - name: Build APK Release
         working-directory: app
         run: flutter build apk --release --split-per-abi
 
-      # 7. بناء AAB للرفع على جوجل بلاي
       - name: Build AAB Release
         working-directory: app
         run: flutter build appbundle --release
 
-      # 8. رفع الملفات عشان تنزلهم
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
